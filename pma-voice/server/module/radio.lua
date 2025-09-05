@@ -164,9 +164,10 @@ function setTalkingOnRadio(talking, freq)
 		logger.verbose('[radio] Set %s to talking: %s on radio %s', source, talking, plyVoice[freq])
 		for player, _ in pairs(radioTbl) do
 			if player ~= source then
-				TriggerClientEvent('pma-voice:setTalkingOnRadio', player, source, talking)
-				logger.verbose('[radio] Sync %s to let them know %s is %s', player, source,
-					talking and 'talking' or 'not talking')
+				-- Inclut la fréquence pour permettre à l'UI de surligner le bon badge
+				TriggerClientEvent('pma-voice:setTalkingOnRadio', player, source, talking, freq)
+				logger.verbose('[radio] Sync %s to let them know %s is %s on %s', player, source,
+					talking and 'talking' or 'not talking', tostring(freq))
 			end
 		end
 	end

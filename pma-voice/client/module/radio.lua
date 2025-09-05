@@ -4,6 +4,7 @@ local ATCRadioChannel = 0
 local radioNames = {}
 local disableRadioAnim = false
 local talkingOn = ""
+local lastRxTimer = nil
 
 
 
@@ -26,18 +27,17 @@ function syncRadioData(radioTable, localPlyRadioName)
 	end
 
 	local isEnabled = isRadioEnabled()
-
 	if isEnabled then
 		handleRadioAndCallInit()
 	end
 
-sendUIMessage({
-    radioChannel = radioChannel,
-    radioEnabled = radioEnabled,
-    secondaryRadioChannel = secondaryRadioChannel,
-    ATCRadioChannel = ATCRadioChannel,
-    talkingOn = talkingOn
-})
+	sendUIMessage({
+		radioChannel = radioChannel,
+		radioEnabled = radioEnabled,
+		secondaryRadioChannel = secondaryRadioChannel,
+		ATCRadioChannel = ATCRadioChannel,
+		talkingOn = talkingOn,
+	})
 	if GetConvarInt("voice_syncPlayerNames", 0) == 1 then
 		radioNames[playerServerId] = localPlyRadioName
 	end
@@ -49,7 +49,7 @@ RegisterNetEvent('pma-voice:syncRadioData', syncRadioData)
 --- sets the players talking status, triggered when a player starts/stops talking.
 ---@param plySource number the players server id.
 ---@param enabled boolean whether the player is talking or not.
-function setTalkingOnRadio(plySource, enabled)
+function setTalkingOnRadio(plySource, enabled, freq)
 	radioData[plySource] = enabled
 
 	if not isRadioEnabled() then
@@ -61,6 +61,40 @@ function setTalkingOnRadio(plySource, enabled)
 	local enabled = enabled or callData[plySource]
 	toggleVoice(plySource, enabled, 'radio')
 	playMicClicks(enabled)
+
+	-- UI: indique la réception sur un canal (approximation + support freq)
+	if plySource ~= playerServerId then
+		if enabled then
+			local rx
+			-- Si la fréquence est fournie par le serveur, l'utiliser
+			if type(freq) == 'string' then
+				if freq == 'radio' then rx = 'primary'
+				elseif freq == 'secradio' then rx = 'secondary'
+				elseif freq == 'atcradio' then rx = 'atc' end
+			end
+			-- Fallback si pas de freq: choisir le premier canal actif
+			if not rx then
+				if radioChannel and radioChannel > 0 then rx = 'primary' end
+				if not rx and secondaryRadioChannel and secondaryRadioChannel > 0 then rx = 'secondary' end
+				if not rx and ATCRadioChannel and ATCRadioChannel > 0 then rx = 'atc' end
+			end
+			if rx then
+				sendUIMessage({ receivingOn = rx })
+				-- annule un éventuel timer d’extinction
+				if lastRxTimer then lastRxTimer = nil end
+			end
+		else
+			-- petit délai pour éviter le clignotement
+			local thisTimer = {}
+			lastRxTimer = thisTimer
+			SetTimeout(150, function()
+				if lastRxTimer == thisTimer then
+					sendUIMessage({ receivingOn = '' })
+					lastRxTimer = nil
+				end
+			end)
+		end
+	end
 end
 
 RegisterNetEvent('pma-voice:setTalkingOnRadio', setTalkingOnRadio)
